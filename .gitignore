@@ -1,0 +1,37 @@
+# Node modules
+node_modules/
+
+# Logs
+npm-debug.log*
+ yarn-debug.log*
+ yarn-error.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Build output
+dist/
+build/
+
+# Arduino
+*.hex
+*.elf
+*.bin
+*.o
+*.d
+*.suo
+*.user
+*.cppproj
+*.cproject
+*.project
+
+# IDE / editor
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# Temporary files
+*.tmp
+*.log
