@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>FPV PILOT ACADEMY - Ultra Pro Simulator Edition</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #020205; font-family: 'Consolas', 'Segoe UI', monospace; user-select: none; }
+    #canvas-container { width: 100vw; height: 100vh; position: absolute; top:0; left:0; }
+    
+    .vignette-normal {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      box-shadow: inset 0 0 120px rgba(0,0,0,0.9); pointer-events: none; z-index: 10;
+    }
+
+    /* GÖZLÜK MASKESİ VE DUAL LENS SİMÜLASYONU */
+    .binocular-goggles-mask {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 15; display: none;
+      box-shadow: inset 0 0 150px #000;
+      border-top: 35px solid #08080c; border-bottom: 35px solid #08080c;
+    }
+    .goggles-divider {
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      width: 20px; height: 100vh; background: #000; z-index: 16; display: none;
+      box-shadow: 0 0 20px rgba(0,0,0,1);
+    }
+
+    .osd-overlay {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      pointer-events: none; box-sizing: border-box; padding: 25px;
+      display: flex; flex-direction: column; justify-content: space-between; z-index: 20;
+    }
+    
+    .osd-row { display: flex; justify-content: space-between; align-items: flex-start; }
+    
+    .osd-box {
+      background: rgba(8, 12, 20, 0.88); border: 1px solid #00f3ff;
+      padding: 10px 16px; border-radius: 6px; color: #00f3ff; font-size: 12px;
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.15);
+    }
+
+    .osd-title { font-weight: bold; color: #fff; border-bottom: 1px solid #00f3ff; padding-bottom: 4px; margin-bottom: 6px; }
+
+    .mode-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; }
+    .mode-angle { background: #00f3ff; color: #000; }
+    .mode-acro { background: #ff0055; color: #fff; }
+
+    #instructor-box {
+      position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 243, 255, 0.15); border: 1px solid #00f3ff;
+      color: #fff; padding: 8px 22px; border-radius: 20px; font-size: 13px;
+      font-weight: bold; letter-spacing: 1px; backdrop-filter: blur(5px);
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.3); text-align: center; z-index: 25;
+    }
+
+    #debrief-modal, #pause-modal {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 500px; background: rgba(10, 15, 25, 0.96); border: 2px solid #00f3ff;
+      border-radius: 10px; padding: 25px; color: #fff; z-index: 100; display: none;
+      box-shadow: 0 0 50px rgba(0, 243, 255, 0.4);
+    }
+    #debrief-modal h2, #pause-modal h2 { margin-top: 0; color: #00f3ff; text-align: center; border-bottom: 1px solid #00f3ff; padding-bottom: 10px; }
+    .feedback-section { margin: 15px 0; }
+    .good-points { color: #00ff88; font-weight: bold; }
+    .bad-points { color: #ff0055; font-weight: bold; }
+    .modal-btn {
+      display: block; width: 100%; padding: 10px; background: #00f3ff; color: #000;
+      border: none; font-weight: bold; cursor: pointer; border-radius: 5px; margin-top: 15px;
+      font-family: inherit; font-size: 14px;
+    }
+    .modal-btn:hover { background: #fff; box-shadow: 0 0 15px #00f3ff; }
+
+    #horizon-container {
+      position: absolute; top: 50%; left: 50%; width: 220px; height: 220px;
+      transform: translate(-50%, -50%); pointer-events: none; z-index: 20;
+    }
+    #horizon-line {
+      position: absolute; top: 50%; left: 15%; width: 70%; height: 2px;
+      background: #00ff88; box-shadow: 0 0 8px #00ff88;
+    }
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; width: 16px; height: 16px;
+      border: 2px solid #00f3ff; border-radius: 50%; transform: translate(-50%, -50%);
+    }
+
+    #static-noise {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,0.3), rgba(0,0,0,0.95) 2px);
+      opacity: 0; pointer-events: none; z-index: 50; transition: opacity 0.05s ease;
+    }
+
+    #nitro-container {
+      width: 100%; background: #111; height: 10px; border-radius: 5px; margin-top: 6px; overflow: hidden; border: 1px solid #333;
+    }
+    #nitro-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #00f3ff, #ff0055); transition: width 0.1s linear; }
+
+    #audio-btn {
+      position: absolute; bottom: 25px; right: 25px;
+      background: #00f3ff; color: #000; border: none; padding: 12px 24px;
+      font-family: inherit; font-weight: bold; font-size: 13px; cursor: pointer;
+      border-radius: 6px; box-shadow: 0 0 20px rgba(0,243,255,0.4); z-index: 100;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div class="vignette-normal"></div>
+  <div id="goggles-mask" class="binocular-goggles-mask"></div>
+  <div id="goggles-divider" class="goggles-divider"></div>
+  <div id="static-noise"></div>
+  
+  <button id="audio-btn" onclick="initAudio()">SESİ AÇ / SIMÜLATÖRÜ BAŞLAT</button>
+
+  <div id="instructor-box">EĞİTMEN: Kalkış yapmak için gaz verin [Throttle]</div>
+
+  <div id="horizon-container">
+    <div id="horizon-line"></div>
+    <div id="crosshair"></div>
+  </div>
+
+  <!-- DURAKLATMA MENÜSÜ -->
+  <div id="pause-modal">
+    <h2>OYUN DURAKLATILDI</h2>
+    <div style="font-size: 13px; color: #ccc; line-height: 1.8;">
+      <b>Uçuş Kontrolleri ve Kısayollar:</b><br>
+      • [R] Drone'u Sıfırla | [P] Devam Et<br>
+      • [G] FPV Gözlük Modu | [B] Serbest/Takip Kamerası<br>
+      • [C] Gece/Gündüz Modu | [N] Parazit Simülasyonu<br>
+      • [H] Clean OSD | [M] Sesi Kapat/Aç<br>
+      • [SPACE] Nitro Boost | [1-5] Kapılara Teleport
+    </div>
+    <button class="modal-btn" onclick="togglePause()">DEVAM ET [P]</button>
+  </div>
+
+  <!-- DEBRIEF MENÜSÜ -->
+  <div id="debrief-modal">
+    <h2>TUR DEĞERLENDİRME RAPORU</h2>
+    <div id="debrief-time" style="text-align: center; font-size: 18px; color: #00f3ff; font-weight: bold;">Süre: --:--</div>
+    
+    <div class="feedback-section">
+      <div class="good-points">✓ GÜÇLÜ YÖNLERİNİZ:</div>
+      <ul id="good-list" style="margin: 5px 0; padding-left: 20px; font-size: 12px; color: #aaffcc;"></ul>
+    </div>
+
+    <div class="feedback-section">
+      <div class="bad-points">⚠ GELİŞTİRİLMESİ GEREKENLER:</div>
+      <ul id="bad-list" style="margin: 5px 0; padding-left: 20px; font-size: 12px; color: #ffaaaa;"></ul>
+    </div>
+
+    <button class="modal-btn" onclick="closeDebrief()">YENİ TURA BAŞLA (R)</button>
+  </div>
+
+  <div class="osd-overlay" id="main-osd">
+    <div class="osd-row">
+      <div class="osd-box">
+        <div class="osd-title">BETAFLIGHT OSD v4.5</div>
+        <div id="hud-mode"><span class="mode-badge mode-angle">MODE: ANGLE</span></div>
+        <div id="hud-thr" style="margin-top: 4px;">THR: 0% [RPM: 0]</div>
+        <div id="hud-bat">BAT: 16.80V (4.20V/CELL)</div>
+        <div id="hud-view">CAM: FPV 1ST PERSON [B]</div>
+        <div style="font-size: 10px; color: #aaa; margin-top: 3px;">NITRO BOOST [SPACE]:</div>
+        <div id="nitro-container"><div id="nitro-bar"></div></div>
+      </div>
+
+      <div class="osd-box" style="text-align: center;">
+        <div class="osd-title">STAND LEADERBOARD</div>
+        <div style="font-size: 11px; color: #00ff88;">1. AHMET - 22.40s</div>
+        <div style="font-size: 11px; color: #fff;">2. EREN - 24.15s</div>
+        <div style="font-size: 11px; color: #aaa;">3. MEHMET - 26.80s</div>
+        <div id="hud-fps" style="font-size: 10px; color: #00f3ff; margin-top: 6px;">FPS: 60</div>
+      </div>
+
+      <div class="osd-box" style="text-align: right;">
+        <div class="osd-title">FLIGHT DATA</div>
+        <div id="hud-spd">SPD: 0 KM/H</div>
+        <div id="hud-alt">ALT: 0.0 M</div>
+        <div id="hud-tilt">TILT: 25° [▲/▼]</div>
+        <div id="hud-gate" style="color: #ff0055; font-weight: bold;">GATE: 1 / 5</div>
+        <div id="hud-timer">TIME: 00:00.00</div>
+      </div>
+    </div>
+
+    <div class="osd-row" style="justify-content: center;">
+      <div id="hud-msg" style="color: #00ff88; font-size: 12px; font-weight: bold; letter-spacing: 1px; text-shadow: 0 0 10px #00ff88;">
+        [R] Sıfırla | [G] Dual Lens Gözlük | [B] Kamera | [SPACE] Nitro | [P] Menü
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let audioCtx, osc1, osc2, gainNode, windGain, windFilter;
+    let audioInitialized = false;
+    let isMuted = false;
+
+    function initAudio() {
+      if (audioInitialized) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      osc1 = audioCtx.createOscillator(); osc2 = audioCtx.createOscillator();
+      gainNode = audioCtx.createGain();
+      osc1.type = 'sawtooth'; osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(0, audioCtx.currentTime);
+      osc2.frequency.setValueAtTime(0, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+      osc1.connect(gainNode); osc2.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      const bufferSize = audioCtx.sampleRate * 2;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+      const whiteNoise = audioCtx.createBufferSource();
+      whiteNoise.buffer = noiseBuffer; whiteNoise.loop = true;
+      windFilter = audioCtx.createBiquadFilter(); windFilter.type = 'lowpass';
+      windFilter.frequency.setValueAtTime(400, audioCtx.currentTime);
+      windGain = audioCtx.createGain(); windGain.gain.setValueAtTime(0, audioCtx.currentTime);
+      whiteNoise.connect(windFilter); windFilter.connect(windGain);
+      windGain.connect(audioCtx.destination);
+
+      osc1.start(); osc2.start(); whiteNoise.start();
+      audioInitialized = true;
+      document.getElementById('audio-btn').style.display = 'none';
+    }
+
+    function playBeep(freq = 1200, duration = 0.12) {
+      if (!audioInitialized || isMuted) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function updateAudio(throttle, speed) {
+      if (!audioInitialized || isMuted) return;
+      if (throttle <= 0.02) {
+        gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+      } else {
+        const baseFreq = 75 + throttle * 420;
+        osc1.frequency.setTargetAtTime(baseFreq, audioCtx.currentTime, 0.03);
+        osc2.frequency.setTargetAtTime(baseFreq * 1.55, audioCtx.currentTime, 0.03);
+        gainNode.gain.setTargetAtTime(0.015 + throttle * 0.085, audioCtx.currentTime, 0.03);
+      }
+      windGain.gain.setTargetAtTime(Math.min(0.09, (speed / 130) * 0.09), audioCtx.currentTime, 0.1);
+      windFilter.frequency.setTargetAtTime(300 + speed * 12, audioCtx.currentTime, 0.1);
+    }
+
+    // SCENE SETUP
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x030308);
+    scene.fog = new THREE.FogExp2(0x030308, 0.005);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0x00f3ff, 0.8);
+    dirLight.position.set(40, 60, 20);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(400, 100, 0x00f3ff, 0x111625);
+    scene.add(grid);
+
+    // DUMAN VE SPARK PARÇACIK SİSTEMİ
+    const particleCount = 100;
+    const particleGeo = new THREE.BufferGeometry();
+    const particlePos = new Float32Array(particleCount * 3);
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+    const particleMat = new THREE.PointsMaterial({ color: 0x00f3ff, size: 0.2, transparent: true, opacity: 0.8 });
+    const particleSystem = new THREE.Points(particleGeo, particleMat);
+    scene.add(particleSystem);
+
+    const gates = [];
+    const gatePositions = [
+      { x: 0, y: 5.5, z: -30, ry: 0 },
+      { x: 30, y: 7, z: -75, ry: -Math.PI / 4 },
+      { x: 0, y: 6, z: -120, ry: 0 },
+      { x: -35, y: 8, z: -75, ry: Math.PI / 3 },
+      { x: 0, y: 5.5, z: -15, ry: 0 }
+    ];
+
+    let currentGateIndex = 0;
+
+    gatePositions.forEach((pos, idx) => {
+      const gateGroup = new THREE.Group();
+      const isFirst = idx === 0;
+      
+      const mat = new THREE.MeshPhongMaterial({
+        color: isFirst ? 0xff0055 : 0x333344,
+        emissive: isFirst ? 0xff0055 : 0x111122,
+        emissiveIntensity: 0.8
+      });
+
+      const ringRadius = 5.5;
+      const ringThickness = 0.35;
+      const ringGeo = new THREE.TorusGeometry(ringRadius, ringThickness, 16, 40);
+      const ring = new THREE.Mesh(ringGeo, mat);
+      ring.position.y = ringRadius;
+      gateGroup.add(ring);
+
+      gateGroup.position.set(pos.x, 0, pos.z);
+      gateGroup.rotation.y = pos.ry;
+      
+      scene.add(gateGroup);
+      gates.push({ group: gateGroup, ring: ring, pos: pos, radius: ringRadius, thickness: ringThickness });
+    });
+
+    // DRONE MODELİ
+    const droneRoot = new THREE.Group();
+    const droneMesh = new THREE.Group();
+    droneRoot.add(droneMesh);
+
+    const frameMat = new THREE.MeshPhongMaterial({ color: 0x111115 });
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 0.2), frameMat); arm1.rotation.y = Math.PI / 4;
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 0.2), frameMat); arm2.rotation.y = -Math.PI / 4;
+    droneMesh.add(arm1, arm2);
+
+    const props = [];
+    const propMat = new THREE.MeshPhongMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.85 });
+    const propPositions = [
+      { x: 0.85, z: 0.85 }, { x: -0.85, z: 0.85 },
+      { x: 0.85, z: -0.85 }, { x: -0.85, z: -0.85 }
+    ];
+
+    propPositions.forEach(p => {
+      const propGroup = new THREE.Group();
+      const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.01, 0.08), propMat);
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.85), propMat);
+      propGroup.add(blade1, blade2);
+      propGroup.position.set(p.x, 0.05, p.z);
+      droneMesh.add(propGroup);
+      props.push(propGroup);
+    });
+
+    droneRoot.position.set(0, 0.5, 10);
+    scene.add(droneRoot);
+
+    // HAYALET DRONE (GHOST DRONE)
+    const ghostMesh = droneMesh.clone();
+    ghostMesh.traverse((child) => {
+      if (child.isMesh) child.material = new THREE.MeshBasicMaterial({ color: 0x00ff88, wireframe: true, transparent: true, opacity: 0.3 });
+    });
+    ghostMesh.visible = false;
+    scene.add(ghostMesh);
+
+    // KONTROL VE DURUM DEĞİŞKENLERİ
+    let rc = { r: 0, p: 0, t: 0, y: 0, a1: 0 };
+    let velocity = new THREE.Vector3();
+    let cameraTilt = 25;
+    let isGogglesView = false;
+    let cameraMode = 0; // 0: FPV, 1: Third Person
+    let isNightMode = true;
+    let noiseEnabled = true;
+    let cleanOSD = false;
+    let isPaused = false;
+    let nitroAmount = 100;
+    let isNitroActive = false;
+
+    let lapStartTime = 0;
+    let isTimerRunning = false;
+    let maxSpeedReached = 0;
+    let isCrashed = false;
+    let frameCount = 0, fps = 60, lastFpsUpdate = Date.now();
+
+    const ws = new WebSocket('ws://localhost:8080');
+    ws.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        rc.r = data.r || 0; rc.p = data.p || 0; rc.t = data.t || 0; rc.y = data.y || 0; rc.a1 = data.a1 || 0;
+        document.getElementById('hud-thr').textContent = `THR: ${(rc.t * 100).toFixed(0)}% [RPM: ${(rc.t * 24000).toFixed(0)}]`;
+        document.getElementById('hud-mode').innerHTML = rc.a1 === 1 
+          ? '<span class="mode-badge mode-acro">MODE: ACRO</span>' 
+          : '<span class="mode-badge mode-angle">MODE: ANGLE</span>';
+      } catch (err) {}
+    };
+
+    function resetDrone() {
+      isCrashed = false;
+      droneRoot.position.set(0, 0.5, 10);
+      droneMesh.rotation.set(0, 0, 0);
+      droneRoot.rotation.set(0, 0, 0);
+      velocity.set(0, 0, 0);
+      document.getElementById('static-noise').style.opacity = '0';
+      currentGateIndex = 0;
+      isTimerRunning = false;
+      maxSpeedReached = 0;
+      updateGateUI();
+    }
+
+    function triggerCrash(reason = "KAZA YAPILDINI!") {
+      if (isCrashed) return;
+      isCrashed = true;
+      playBeep(250, 0.3);
+      document.getElementById('static-noise').style.opacity = '1';
+      document.getElementById('instructor-box').textContent = `EĞİTMEN: ${reason} (Sıfırlanıyor...)`;
+      
+      // Spark VFX
+      const positions = particleSystem.geometry.attributes.position.array;
+      for(let i=0; i<particleCount*3; i+=3) {
+        positions[i] = droneRoot.position.x + (Math.random()-0.5)*2;
+        positions[i+1] = droneRoot.position.y + (Math.random()-0.5)*2;
+        positions[i+2] = droneRoot.position.z + (Math.random()-0.5)*2;
+      }
+      particleSystem.geometry.attributes.position.needsUpdate = true;
+
+      setTimeout(resetDrone, 850);
+    }
+
+    function toggleGogglesView() {
+      isGogglesView = !isGogglesView;
+      document.getElementById('goggles-mask').style.display = isGogglesView ? 'block' : 'none';
+      document.getElementById('goggles-divider').style.display = isGogglesView ? 'block' : 'none';
+      document.getElementById('hud-view').textContent = isGogglesView ? "VIEW: DUAL LENS GOGGLES [G]" : "VIEW: FPV 1ST PERSON [B]";
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById('pause-modal').style.display = isPaused ? 'block' : 'none';
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') resetDrone();
+      if (e.key === 'g' || e.key === 'G') toggleGogglesView();
+      if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
+      if (e.key === 'b' || e.key === 'B') {
+        cameraMode = (cameraMode + 1) % 2;
+        document.getElementById('hud-view').textContent = cameraMode === 0 ? "CAM: FPV 1ST PERSON [B]" : "CAM: THIRD PERSON [B]";
+      }
+      if (e.key === 'c' || e.key === 'C') {
+        isNightMode = !isNightMode;
+        scene.background.setHex(isNightMode ? 0x030308 : 0xa0c4ff);
+        scene.fog.color.setHex(isNightMode ? 0x030308 : 0xa0c4ff);
+      }
+      if (e.key === 'n' || e.key === 'N') noiseEnabled = !noiseEnabled;
+      if (e.key === 'h' || e.key === 'H') {
+        cleanOSD = !cleanOSD;
+        document.getElementById('main-osd').style.display = cleanOSD ? 'none' : 'flex';
+        document.getElementById('horizon-container').style.display = cleanOSD ? 'none' : 'block';
+      }
+      if (e.key === 'm' || e.key === 'M') isMuted = !isMuted;
+      if (e.code === 'Space') isNitroActive = true;
+
+      if (e.key === 'ArrowUp') { cameraTilt = Math.min(55, cameraTilt + 2); updateTiltUI(); }
+      if (e.key === 'ArrowDown') { cameraTilt = Math.max(0, cameraTilt - 2); updateTiltUI(); }
+
+      // Kapılara Teleport (1-5)
+      if (e.key >= '1' && e.key <= '5') {
+        const targetGate = gates[parseInt(e.key) - 1];
+        if (targetGate) {
+          droneRoot.position.set(targetGate.pos.x, 2, targetGate.pos.z + 8);
+          velocity.set(0, 0, 0);
+          currentGateIndex = parseInt(e.key) - 1;
+          updateGateUI();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') isNitroActive = false;
+    });
+
+    function updateTiltUI() {
+      document.getElementById('hud-tilt').textContent = `TILT: ${cameraTilt}° [▲/▼]`;
+    }
+
+    function updateGateUI() {
+      document.getElementById('hud-gate').textContent = `GATE: ${currentGateIndex + 1} / ${gates.length}`;
+      gates.forEach((g, i) => {
+        const isCurrent = i === currentGateIndex;
+        g.ring.material.color.setHex(isCurrent ? 0xff0055 : 0x333344);
+        g.ring.material.emissive.setHex(isCurrent ? 0xff0055 : 0x111122);
+      });
+    }
+
+    function showDebrief(lapTime) {
+      const modal = document.getElementById('debrief-modal');
+      const goodList = document.getElementById('good-list');
+      const badList = document.getElementById('bad-list');
+      
+      goodList.innerHTML = ''; badList.innerHTML = '';
+      document.getElementById('debrief-time').textContent = `Tur Süresi: ${lapTime.toFixed(2)} Saniye`;
+
+      if (maxSpeedReached > 75) goodList.innerHTML += '<li>Harika düzlük performansı ve yüksek hız muhafazası.</li>';
+      else badList.innerHTML += '<li>Düzlüklerde Nitro [SPACE] kullanarak sürenizi geliştirebilirsiniz.</li>';
+
+      if (rc.a1 === 1) goodList.innerHTML += '<li>Acro Modu ustalıkla kullanarak rotayı tamamladınız.</li>';
+      else badList.innerHTML += '<li>Angle modunda tamamladınız. Acro Modu deneyerek daha keskin dönün.</li>';
+
+      modal.style.display = 'block';
+    }
+
+    function closeDebrief() {
+      document.getElementById('debrief-modal').style.display = 'none';
+      resetDrone();
+    }
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // FPS Sayacı
+      frameCount++;
+      if (Date.now() - lastFpsUpdate > 1000) {
+        fps = frameCount; frameCount = 0; lastFpsUpdate = Date.now();
+        document.getElementById('hud-fps').textContent = `FPS: ${fps}`;
+      }
+
+      if (isPaused) return;
+
+      const dt = clock.getDelta();
+
+      if (isCrashed) {
+        renderer.render(scene, camera);
+        return;
+      }
+
+      // NITRO RECHARGE/USE
+      if (isNitroActive && nitroAmount > 0) {
+        nitroAmount = Math.max(0, nitroAmount - dt * 60);
+      } else {
+        nitroAmount = Math.min(100, nitroAmount + dt * 25);
+      }
+      document.getElementById('nitro-bar').style.width = `${nitroAmount}%`;
+
+      // PERVANE DÖNÜŞÜ VE BULANIKLIK
+      if (rc.t > 0.02) {
+        const propSpeed = rc.t * (isNitroActive ? 5.5 : 3.8);
+        props.forEach((p, idx) => {
+          p.rotation.y += (idx % 2 === 0 ? 1 : -1) * propSpeed;
+          p.children[0].material.opacity = Math.max(0.2, 0.9 - rc.t * 0.6);
+        });
+      }
+
+      // FİZİK & ROTASYON
+      droneRoot.rotation.y -= rc.y * 2.6 * dt;
+
+      if (rc.a1 === 1) {
+        droneMesh.rotation.x -= rc.p * 4.3 * dt;
+        droneMesh.rotation.z -= rc.r * 4.3 * dt;
+      } else {
+        droneMesh.rotation.z += (-rc.r * 0.7 - droneMesh.rotation.z) * 0.15;
+        droneMesh.rotation.x += (-rc.p * 0.7 - droneMesh.rotation.x) * 0.15;
+      }
+
+      const totalRot = new THREE.Euler(droneMesh.rotation.x, droneRoot.rotation.y, droneMesh.rotation.z, 'YXZ');
+      const thrustVec = new THREE.Vector3(0, 1, 0).applyEuler(totalRot);
+      
+      let currentThrottle = rc.t;
+      if (isNitroActive && nitroAmount > 0) currentThrottle *= 1.45;
+
+      const totalAcc = thrustVec.multiplyScalar(currentThrottle * 27.0);
+      totalAcc.y -= 9.81;
+
+      // Voltaj Sag Simülasyonu
+      const sagVolts = 16.80 - (currentThrottle * 0.85);
+      document.getElementById('hud-bat').textContent = `BAT: ${sagVolts.toFixed(2)}V (${(sagVolts/4).toFixed(2)}V/CELL)`;
+
+      const forwardVec = new THREE.Vector3(0, 0, -1).applyEuler(totalRot);
+      if (-droneMesh.rotation.x > 0) {
+        totalAcc.add(forwardVec.multiplyScalar(Math.sin(-droneMesh.rotation.x) * 9.81 * 1.8));
+      }
+
+      velocity.add(totalAcc.multiplyScalar(dt));
+      velocity.x *= 0.991; velocity.z *= 0.991; velocity.y *= 0.985;
+      
+      const prevPos = droneRoot.position.clone();
+      droneRoot.position.add(velocity.clone().multiplyScalar(dt));
+
+      const currentSpeed = velocity.length() * 3.6;
+      if (currentSpeed > maxSpeedReached) maxSpeedReached = currentSpeed;
+
+      // PARAZİT SİNYAL SİMÜLASYONU (Uzaklaştıkça artar)
+      if (noiseEnabled) {
+        const distFromCenter = droneRoot.position.length();
+        const noiseFactor = Math.min(0.85, Math.max(0, (distFromCenter - 80) / 150));
+        document.getElementById('static-noise').style.opacity = noiseFactor.toString();
+      }
+
+      // ZEMİN ÇARPIŞMASI
+      if (droneRoot.position.y < 0.25) {
+        if (velocity.length() > 6.0) {
+          triggerCrash("YERE SERT ÇARPTINIZ!");
+          return;
+        }
+        droneRoot.position.y = 0.25; velocity.set(0, 0, 0);
+      }
+
+      // TÜM KAPILAR İÇİN ÇARPIŞMA VE GEÇİŞ SİSTEMİ
+      gates.forEach((gate, idx) => {
+        const gateCenter = new THREE.Vector3(gate.pos.x, gate.radius, gate.pos.z);
+        const distToCenter = droneRoot.position.distanceTo(gateCenter);
+
+        const gateNormal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), gate.pos.ry);
+        const planeDist = Math.abs(droneRoot.position.clone().sub(gateCenter).dot(gateNormal));
+
+        // Metal Çerçeve Çarpmaları
+        if (planeDist < 0.9) {
+          if (distToCenter >= (gate.radius - 0.5) && distToCenter <= (gate.radius + 0.8)) {
+            triggerCrash(`${idx + 1}. KAPININ ÇERÇEVESİNE ÇARPTINIZ!`);
+            return;
+          }
+        }
+
+        // Aktif Kapı Geçiş Kontrolü
+        if (idx === currentGateIndex) {
+          const v1 = prevPos.clone().sub(gateCenter);
+          const v2 = droneRoot.position.clone().sub(gateCenter);
+          const dot1 = v1.dot(gateNormal);
+          const dot2 = v2.dot(gateNormal);
+
+          if ((dot1 > 0 && dot2 <= 0) || (dot1 < 0 && dot2 >= 0)) {
+            if (distToCenter < (gate.radius - 0.5)) {
+              playBeep(1500, 0.15);
+              if (!isTimerRunning && currentGateIndex === 0) {
+                isTimerRunning = true;
+                lapStartTime = clock.getElapsedTime();
+              }
+
+              currentGateIndex++;
+              if (currentGateIndex >= gates.length) {
+                const finalLapTime = clock.getElapsedTime() - lapStartTime;
+                showDebrief(finalLapTime);
+                isTimerRunning = false;
+              } else {
+                updateGateUI();
+              }
+            }
+          }
+        }
+      });
+
+      // EĞİTMEN MESAJLARI
+      const instructor = document.getElementById('instructor-box');
+      if (droneRoot.position.y < 0.6 && rc.t < 0.1) {
+        instructor.textContent = "EĞİTMEN: Kalkış yapmak için yavaşça Gaz verin [Throttle]";
+      } else if (currentGateIndex < gates.length) {
+        const nextGate = gates[currentGateIndex];
+        const dirToGate = nextGate.pos.x - droneRoot.position.x;
+        if (Math.abs(dirToGate) > 12) {
+          instructor.textContent = `EĞİTMEN: ${dirToGate > 0 ? "SAĞA" : "SOLA"} yönlenin, kapıyı hizalayın!`;
+        } else {
+          instructor.textContent = `EĞİTMEN: Mükemmel! ${currentGateIndex + 1}. Kapının içinden geçin.`;
+        }
+      }
+
+      if (isTimerRunning) {
+        const elapsed = clock.getElapsedTime() - lapStartTime;
+        document.getElementById('hud-timer').textContent = `TIME: ${elapsed.toFixed(2)}S`;
+      }
+
+      document.getElementById('hud-spd').textContent = `SPD: ${currentSpeed.toFixed(0)} KM/H`;
+      document.getElementById('hud-alt').textContent = `ALT: ${droneRoot.position.y.toFixed(1)} M`;
+
+      const horizonLine = document.getElementById('horizon-line');
+      horizonLine.style.transform = `rotate(${droneMesh.rotation.z * 180 / Math.PI}deg) translateY(${(droneMesh.rotation.x * 180 / Math.PI) * 2}px)`;
+
+      updateAudio(rc.t, currentSpeed);
+
+      // KAMERA HİZALAMA
+      const radTilt = cameraTilt * Math.PI / 180;
+      
+      if (cameraMode === 0) {
+        // FPV (1. Şahıs)
+        const camOffset = new THREE.Vector3(0, 0.6, 0.2)
+          .applyAxisAngle(new THREE.Vector3(1, 0, 0), -radTilt)
+          .applyAxisAngle(new THREE.Vector3(0, 1, 0), droneRoot.rotation.y);
+        camera.position.copy(droneRoot.position.clone().add(camOffset));
+        camera.lookAt(droneRoot.position.clone().add(new THREE.Vector3(0, Math.sin(radTilt) * 10, -Math.cos(radTilt) * 10).applyAxisAngle(new THREE.Vector3(0, 1, 0), droneRoot.rotation.y)));
+      } else {
+        // Takip Kamerası (3. Şahıs)
+        const camOffset = new THREE.Vector3(0, 2.5, 6.0).applyAxisAngle(new THREE.Vector3(0, 1, 0), droneRoot.rotation.y);
+        camera.position.lerp(droneRoot.position.clone().add(camOffset), 0.1);
+        camera.lookAt(droneRoot.position);
+      }
+
+      // RENDER (Gözlük modu split-screen veya normal)
+      if (isGogglesView) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        // Sol Mercek
+        renderer.setViewport(0, 0, w / 2, h);
+        renderer.setScissor(0, 0, w / 2, h);
+        renderer.setScissorTest(true);
+        renderer.render(scene, camera);
+
+        // Sağ Mercek
+        renderer.setViewport(w / 2, 0, w / 2, h);
+        renderer.setScissor(w / 2, 0, w / 2, h);
+        renderer.setScissorTest(true);
+        renderer.render(scene, camera);
+
+        renderer.setScissorTest(false);
+      } else {
+        renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+        renderer.render(scene, camera);
+      }
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
